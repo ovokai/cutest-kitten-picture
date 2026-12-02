@@ -14,7 +14,7 @@
 //   5. Encode the picture as a PNG and write it to /output/entry.png.
 
 import { deflateSync } from "node:zlib";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 
 const W = 768;
 const H = 768;
@@ -342,9 +342,15 @@ function main(): void {
   console.log("Step 5/5: encoding the PNG and writing it out...");
   const png = encodePng();
   mkdirSync("/output", { recursive: true });
-  writeFileSync(OUT, png);
-  // Also drop a copy next to the source so the repository carries the picture.
-  writeFileSync("entry.png", png);
+  // Write only to /output: the scoring sandbox runs with cwd "/" (read-only
+  // for nobody) and the repo at /bot is read-only, so a relative-path copy
+  // next to the source always throws EACCES and fails the run. The picture
+  // already lives in the repo as the committed entry.png.
+  writeFileSync(OUT, png, { mode: 0o644 });
+  // writeFileSync's mode is masked by the process umask (nobody's umask can
+  // turn 0644 into 0640), so force 0644 explicitly; the scorer must be able
+  // to read the file. Only the file inside /output is chmodded, never /output.
+  chmodSync(OUT, 0o644);
   console.log(`Done: wrote ${OUT} (${png.length} bytes, ${W}x${H})`);
 }
 
